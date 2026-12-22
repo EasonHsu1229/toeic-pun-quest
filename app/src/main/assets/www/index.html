@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>諧音單字大冒險 — 親子多益遊戲</title>
+  <meta name="description" content="親子一起每天玩的互動多益英文單字遊戲，結合圖示場景、趣味台灣味諧音梗與英語發音。" />
+  <link rel="icon" href="mascot.png" type="image/png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="confettiCanvas"></canvas>
+
+  <div class="app-shell" id="appShell">
+    <!-- Top Bar -->
+    <header class="top-bar">
+      <div class="brand-group" id="brandHomeBtn">
+        <img src="mascot.png" alt="柴柴老師" class="mascot-avatar" />
+        <div class="brand-text">
+          <h1>諧音單字大冒險</h1>
+          <span id="headerSubtitle">多益 120 核心字 · 親子每日闖關</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="profile-pill kid-active" id="profileSwitchBtn" aria-label="切換玩家">
+          <span id="profileEmoji">🐣</span>
+          <span id="profileName">小冒險家</span>
+        </button>
+        <button class="icon-btn" id="soundToggleBtn" aria-label="音效開關">🔊</button>
+      </div>
+    </header>
+
+    <!-- Main Dynamic View -->
+    <main class="main-content" id="mainView"></main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav" id="bottomNav">
+      <button class="nav-item active" data-tab="home" id="navHome">
+        <span class="nav-ic">🏠</span>
+        <span>每日冒險</span>
+      </button>
+      <button class="nav-item" data-tab="games" id="navGames">
+        <span class="nav-ic">🎮</span>
+        <span>遊戲廳</span>
+      </button>
+      <button class="nav-item" data-tab="themes" id="navThemes">
+        <span class="nav-ic">🗺️</span>
+        <span>主題島</span>
+      </button>
+      <button class="nav-item" data-tab="book" id="navBook">
+        <span class="nav-ic">📚</span>
+        <span>諧音圖鑑</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Split-Screen Parent vs Kid PK Overlay -->
+  <div class="pk-overlay hidden" id="pkOverlay"></div>
+
+  <!-- Modal Container -->
+  <div class="modal-backdrop hidden" id="modalBackdrop">
+    <div class="modal-card" id="modalCard"></div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast hidden" id="toastEl"></div>
+
+  <script src="vocab.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
