@@ -11,7 +11,7 @@ ASSETS_DIR="$PROJECT_DIR/app/src/main/assets"
 MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
 JAVA_SRC="$PROJECT_DIR/app/src/main/java"
 KEYSTORE="$PROJECT_DIR/toeic_pun_release.jks"
-OUT_APK="$PROJECT_DIR/ToeicPunQuest-v1.0.1.apk"
+OUT_APK="$PROJECT_DIR/ToeicPunQuest-v1.1.0.apk"
 
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/compiled_res" "$BUILD_DIR/gen" "$BUILD_DIR/classes" "$BUILD_DIR/dex"
@@ -28,8 +28,8 @@ echo "[2/6] Linking resources, manifest, and assets..."
   --java "$BUILD_DIR/gen" \
   --min-sdk-version 24 \
   --target-sdk-version 34 \
-  --version-code 2 \
-  --version-name "1.0.1" \
+  --version-code 3 \
+  --version-name "1.1.0" \
   -o "$BUILD_DIR/app-unaligned.apk" \
   "$BUILD_DIR/compiled_res/resources.zip"
 

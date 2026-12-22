@@ -1,9 +1,10 @@
-const CACHE_NAME = 'toeic-pun-quest-v1.0.2';
+const CACHE_NAME = 'toeic-pun-quest-v1.1.0';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './vocab.js',
+  './vocab_10k.js',
   './app.js',
   './mascot.png',
   './apple-touch-icon.png',

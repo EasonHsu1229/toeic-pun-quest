@@ -2,9 +2,129 @@
 (function () {
   'use strict';
 
-  const VOCAB = window.TOEIC_VOCAB || [];
   const THEMES = window.TOEIC_THEMES || [];
+  const THEME_IDS = THEMES.map(t => t.id);
   const THEME_MAP = Object.fromEntries(THEMES.map(t => [t.id, t]));
+  const SUB_EMOJIS = ['💡', '✨', '🌟', '🐾', '🎯', '🚀', '🎈', '🍀'];
+
+  const TIERS = [
+    { id: 'vip', label: '⭐ 精選 120', full: '⭐ 柴柴精選諧音 (120 字)', maxLevel: 0 },
+    { id: 'lv1', label: '🌱 基礎 1,000', full: '🌱 Lv.1 基礎入門 (1,000 字)', maxLevel: 1 },
+    { id: 'lv2', label: '📘 常用 2,500', full: '📘 Lv.2 日常常用 (2,500 字)', maxLevel: 2 },
+    { id: 'lv3', label: '💼 多益 5,000', full: '💼 Lv.3 多益核心 (5,000 字)', maxLevel: 3 },
+    { id: 'lv4', label: '🚀 進階 7,500', full: '🚀 Lv.4 進階職場 (7,500 字)', maxLevel: 4 },
+    { id: 'all', label: '👑 全部 10,000', full: '👑 全部常用字 (10,000 字)', maxLevel: 5 }
+  ];
+  const TIER_MAP = Object.fromEntries(TIERS.map(t => [t.id, t]));
+
+  // Hydrate all 10,000 offline words (120 handcrafted VIP + 9,880 ECDICT Traditional Chinese)
+  const VOCAB = (window.TOEIC_VOCAB || []).map(w => ({ ...w, vip: true, tier: 1 }));
+  const RAW_10K = window.TOEIC_VOCAB_10K_PACK || [];
+  for (let i = 0; i < RAW_10K.length; i++) {
+    const row = RAW_10K[i];
+    const id = 121 + i;
+    VOCAB.push({
+      id,
+      vip: false,
+      word: row[0],
+      phonetic: '/' + row[1] + '/',
+      pos: row[2],
+      zh: row[3],
+      theme: THEME_IDS[row[4]] || 'life',
+      level: row[5],
+      tier: row[5],
+      emoji: row[6],
+      subEmoji: SUB_EMOJIS[id % SUB_EMOJIS.length],
+      pun: row[7],
+      story: null,
+      example: null,
+      exampleZh: null
+    });
+  }
+  const VOCAB_BY_ID = new Map(VOCAB.map(w => [w.id, w]));
+
+  const PREFIX_HINTS = [
+    ['un', 'un-（不、反向）'], ['re', 're-（再次、回）'], ['pre', 'pre-（預先、之前）'],
+    ['dis', 'dis-（分開、否定）'], ['mis', 'mis-（錯誤）'], ['over', 'over-（過度、上方）'],
+    ['under', 'under-（不足、下方）'], ['inter', 'inter-（之間、互相）'], ['trans', 'trans-（跨越、轉換）'],
+    ['sub', 'sub-（在下面、次級）'], ['super', 'super-（超級、之上）'], ['auto', 'auto-（自動、自己）'],
+    ['tele', 'tele-（遠距離）'], ['micro', 'micro-（微小）'], ['multi', 'multi-（多重）'],
+    ['co', 'co-（共同、一起）'], ['ex', 'ex-（向外、前任）'], ['in', 'in-（向內、不）']
+  ];
+  const SUFFIX_HINTS = [
+    ['tion', '-tion（名詞動作）'], ['sion', '-sion（名詞狀態）'], ['ment', '-ment（名詞結果）'],
+    ['ness', '-ness（性質名詞）'], ['able', '-able（可以…的）'], ['ible', '-ible（能夠…的）'],
+    ['ful', '-ful（充滿…的）'], ['less', '-less（沒有…的）'], ['ous', '-ous（具有…的）'],
+    ['ive', '-ive（…傾向的）'], ['ist', '-ist（專家、人）'], ['ize', '-ize（使成為…）'],
+    ['ly', '-ly（副詞方式）'], ['er', '-er（做…的人或物）']
+  ];
+
+  function getWordStory(w) {
+    if (w.story) return w.story;
+    const lw = w.word.toLowerCase();
+    const parts = [];
+    if (lw.length >= 5) {
+      for (const [pf, desc] of PREFIX_HINTS) {
+        if (lw.startsWith(pf) && lw.length - pf.length >= 3) { parts.push(`字首 ${desc}`); break; }
+      }
+      for (const [sf, desc] of SUFFIX_HINTS) {
+        if (lw.endsWith(sf) && lw.length - sf.length >= 3) { parts.push(`字尾 ${desc}`); break; }
+      }
+    }
+    const rootNote = parts.length ? `（${parts.join(' + ')}）` : '';
+    const mainMeaning = w.zh.split('；')[0];
+    return `唸起來像「${w.pun}」，邊唸邊聯想「${mainMeaning}」的畫面${rootNote}！`;
+  }
+
+  function getWordExample(w) {
+    if (w.example) return { en: w.example, zh: w.exampleZh || '' };
+    const mainMeaning = w.zh.split('；')[0];
+    if (w.pos.startsWith('v')) {
+      return { en: `Try to use "${w.word}" in a sentence today.`, zh: `試著今天用「${w.word}（${mainMeaning}）」造一個句子吧！` };
+    }
+    if (w.pos.startsWith('adj')) {
+      return { en: `This is a very ${w.word} example to remember.`, zh: `這是一個很好記的「${mainMeaning}」形容詞例子。` };
+    }
+    return { en: `Let us remember the word "${w.word}" together!`, zh: `一起把「${w.word}（${mainMeaning}）」這個常用字記下來吧！` };
+  }
+
+  function getWordPool(tierKey = null, themeId = null) {
+    const key = tierKey || activeProfile().vocabTier || 'all';
+    const tier = TIER_MAP[key] || TIER_MAP.all;
+    return VOCAB.filter(w => {
+      if (themeId && w.theme !== themeId) return false;
+      if (key === 'vip') return w.vip;
+      return w.vip || w.tier <= tier.maxLevel;
+    });
+  }
+
+  function sampleRandom(pool, count, excludeId = null) {
+    const len = pool.length;
+    if (len === 0) return [];
+    const out = [];
+    const seen = new Set();
+    if (excludeId !== null) seen.add(excludeId);
+    const limit = Math.min(count, excludeId !== null ? len - 1 : len);
+    let guard = 0;
+    while (out.length < limit && guard < limit * 12 + 50) {
+      guard++;
+      const item = pool[Math.floor(Math.random() * len)];
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        out.push(item);
+      }
+    }
+    if (out.length < limit) {
+      for (let i = 0; i < len && out.length < limit; i++) {
+        if (!seen.has(pool[i].id)) {
+          seen.add(pool[i].id);
+          out.push(pool[i]);
+        }
+      }
+    }
+    return out;
+  }
+
   const STORAGE_KEY = 'toeic_pun_quest_v1';
 
   // ==================== Helpers ====================
@@ -228,12 +348,13 @@
   }
 
   // ==================== Persistent State ====================
-  function defaultProfile(id, name, emoji, dailyGoal) {
+  function defaultProfile(id, name, emoji, dailyGoal, vocabTier) {
     return {
       id,
       name,
       emoji,
       dailyGoal,
+      vocabTier,
       stars: 0,
       streak: 0,
       checkInDates: [],
@@ -250,8 +371,8 @@
       activeProfileId: 'kid',
       muted: false,
       profiles: {
-        kid: defaultProfile('kid', '小冒險家', '🐣', 5),
-        adult: defaultProfile('adult', '大冒險家', '🦁', 10)
+        kid: defaultProfile('kid', '小冒險家', '🐣', 5, 'lv1'),
+        adult: defaultProfile('adult', '大冒險家', '🦁', 10, 'all')
       }
     };
   }
@@ -414,10 +535,9 @@
     document.getElementById('profileEmoji').textContent = p.emoji;
     document.getElementById('profileName').textContent = p.name;
     document.getElementById('soundToggleBtn').textContent = state.muted ? '🔇' : '🔊';
+    const curTier = TIER_MAP[p.vocabTier] || TIER_MAP.all;
     document.getElementById('headerSubtitle').textContent =
-      p.id === 'kid'
-        ? `⭐ ${p.stars} 星星 · 🔥 連勝 ${p.streak} 天`
-        : `⭐ ${p.stars} 積分 · 多益 120 核心字`;
+      `⭐ ${p.stars} · ${curTier.label} / 共 ${VOCAB.length.toLocaleString()} 字`;
   }
 
   function setTab(tab) {
@@ -460,6 +580,8 @@
     const pGoal = p.dailyGoal;
     const pChecked = p.checkInDates.includes(t);
     const masteredCount = Object.values(p.mastered).filter(v => v >= 2).length;
+    const curTier = TIER_MAP[p.vocabTier] || TIER_MAP.all;
+    const activePoolCount = getWordPool().length;
 
     // Last 7 days stamp trail
     const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
@@ -484,6 +606,13 @@
         ${renderFamilyCard(adult, state.activeProfileId === 'adult', t)}
       </div>
 
+      <!-- Offline 10,000-Word Difficulty Scope Selector -->
+      <div class="filter-pills" style="margin-bottom:10px;">
+        ${TIERS.map(tr => `
+          <button class="chip ${(p.vocabTier || 'all') === tr.id ? 'active' : ''}" data-tier="${tr.id}">${tr.label}</button>
+        `).join('')}
+      </div>
+
       <!-- Daily Adventure Hero -->
       <section class="daily-hero">
         <div class="daily-hero-top">
@@ -491,8 +620,8 @@
             <h2>${pChecked ? '🎉 今日冒險打卡完成！' : `☀️ ${esc(p.name)}的每日任務`}</h2>
             <p>${
               pChecked
-                ? `太棒了！已經收集 ${p.stars} 顆星星，再玩一場遊戲加倍複習吧！`
-                : `今天只要記住 <b>${pGoal} 個多益諧音單字</b>，就能蓋下今日印章！`
+                ? `太棒了！已收集 ${p.stars} 顆星星，目前詞庫：<b>${curTier.label}</b>（${activePoolCount.toLocaleString()} 字）`
+                : `今天只要記住 <b>${pGoal} 個單字</b> 就能蓋印章！目前範圍：<b>${curTier.label}</b>`
             }</p>
           </div>
           <img src="mascot.png" alt="柴柴" class="hero-mascot" />
@@ -508,7 +637,7 @@
       <!-- Quick Family Play -->
       <div class="section-title">
         <h3>🎮 親子馬上開玩</h3>
-        <span>已熟悉 ${masteredCount} / ${VOCAB.length} 字</span>
+        <span>已熟 ${masteredCount} / ${VOCAB.length.toLocaleString()} 離線字</span>
       </div>
 
       <div class="game-grid">
@@ -516,7 +645,7 @@
           <div class="g-icon" style="background:#FFFFFF;">⚔️</div>
           <div>
             <h4>親子雙人同樂 PK 賽</h4>
-            <p>把手機平放桌上，大人小朋友一人一邊搶答，內建諧音提示讓寶貝也能打敗爸媽！</p>
+            <p>把手機或 iPad 平放桌上，大人小朋友一人一邊搶答，可從 10,000 常用字自由分級出題！</p>
           </div>
         </button>
 
@@ -541,6 +670,16 @@
         saveState();
         renderCurrentView();
         showToast(`已切換為 ${activeProfile().emoji} ${activeProfile().name}`);
+      });
+    });
+
+    main.querySelectorAll('[data-tier]').forEach(el => {
+      el.addEventListener('click', () => {
+        SFX.pop();
+        p.vocabTier = el.dataset.tier;
+        saveState();
+        renderCurrentView();
+        showToast(`詞庫範圍：${TIER_MAP[p.vocabTier].full}`);
       });
     });
 
@@ -672,8 +811,8 @@
 
     main.innerHTML = `
       <div class="section-title" style="margin-top:4px;">
-        <h3>🗺️ 多益 8 大冒險主題島</h3>
-        <span>共 ${VOCAB.length} 個必考字</span>
+        <h3>🗺️ 8 大冒險主題島</h3>
+        <span>共 ${VOCAB.length.toLocaleString()} 個離線字</span>
       </div>
       <div class="theme-list">${cardsHtml}</div>
     `;
@@ -688,12 +827,14 @@
 
   function openThemeActionModal(themeId) {
     const th = THEME_MAP[themeId];
-    const words = VOCAB.filter(w => w.theme === themeId);
+    const allInTheme = VOCAB.filter(w => w.theme === themeId).length;
+    const poolInTheme = getWordPool(null, themeId).length;
+    const curTier = TIER_MAP[activeProfile().vocabTier] || TIER_MAP.all;
     openModal(`
       <div style="text-align:center;">
         <div style="width:68px;height:68px;margin:0 auto 10px;border-radius:20px;background:${th.soft};display:flex;align-items:center;justify-content:center;font-size:36px;">${th.icon}</div>
         <h2 style="margin:0 0 4px;font-size:21px;font-weight:900;">${th.name}</h2>
-        <p style="margin:0 0 16px;font-size:13px;font-weight:700;color:var(--ink-muted);">${th.en} · 共 ${words.length} 個多益單字</p>
+        <p style="margin:0 0 16px;font-size:13px;font-weight:700;color:var(--ink-muted);">${th.en} · 全島 ${allInTheme.toLocaleString()} 字（${curTier.label} 範圍 ${poolInTheme.toLocaleString()} 字）</p>
         <div style="display:flex;flex-direction:column;gap:10px;">
           <button class="btn btn-sun" id="mThemeStudy">🃏 諧音閃卡學習 (5 字一組)</button>
           <button class="btn btn-sky" id="mThemeBubble">🫧 玩這座島的泡泡大作戰</button>
@@ -706,64 +847,93 @@
     document.getElementById('mThemeStudy').onclick = () => { closeModal(); startDailyQuest(themeId); };
     document.getElementById('mThemeBubble').onclick = () => { closeModal(); startBubbleGame(themeId); };
     document.getElementById('mThemeSpell').onclick = () => { closeModal(); startSpellGame(themeId); };
-    document.getElementById('mThemePK').onclick = () => { closeModal(); startPKGame({ themeId, showPun: true, targetScore: 5 }); };
+    document.getElementById('mThemePK').onclick = () => { closeModal(); startPKGame({ themeId, tierKey: activeProfile().vocabTier || 'lv1', showPun: true, targetScore: 5 }); };
   }
 
-  // ==================== 4. ILLUSTRATED WORDBOOK ====================
-  let bookFilter = 'all';
+  // ==================== 4. ILLUSTRATED 10,000-WORD WORDBOOK ====================
+  let bookFilter = 'vip';
   let bookQuery = '';
+  let bookLimit = 50;
 
   function renderWordbook() {
     const main = document.getElementById('mainView');
     const p = activeProfile();
+    const q = bookQuery.trim().toLowerCase();
 
-    const filtered = VOCAB.filter(w => {
-      if (bookFilter === 'fav' && !p.favorites[w.id]) return false;
-      if (bookFilter === 'mastered' && (p.mastered[w.id] || 0) < 2) return false;
-      if (bookFilter !== 'all' && bookFilter !== 'fav' && bookFilter !== 'mastered' && w.theme !== bookFilter) return false;
-      if (bookQuery.trim()) {
-        const q = bookQuery.trim().toLowerCase();
-        return w.word.toLowerCase().includes(q) || w.zh.includes(q) || w.pun.includes(q);
+    const filtered = [];
+    for (let i = 0; i < VOCAB.length; i++) {
+      const w = VOCAB[i];
+      if (!q) {
+        if (bookFilter === 'vip' && !w.vip) continue;
+        else if (bookFilter === 'fav' && !p.favorites[w.id]) continue;
+        else if (bookFilter === 'mastered' && (p.mastered[w.id] || 0) < 2) continue;
+        else if (bookFilter === 'lv1' && w.tier !== 1) continue;
+        else if (bookFilter === 'lv2' && w.tier !== 2) continue;
+        else if (bookFilter === 'lv3' && w.tier !== 3) continue;
+        else if (bookFilter === 'lv4' && w.tier !== 4) continue;
+        else if (bookFilter === 'lv5' && w.tier !== 5) continue;
+        else if (THEME_MAP[bookFilter] && w.theme !== bookFilter) continue;
+      } else {
+        // When typing a search query, search across ALL 10,000 words!
+        if (!w.word.toLowerCase().includes(q) && !w.zh.includes(q) && !w.pun.includes(q)) continue;
       }
-      return true;
-    });
+      filtered.push(w);
+    }
+
+    const shown = filtered.slice(0, bookLimit);
 
     const pills = [
-      { id: 'all', label: `全部 (${VOCAB.length})` },
-      { id: 'fav', label: '⭐ 我的最愛' },
+      { id: 'vip', label: '⭐ 精選諧音 (120)' },
+      { id: 'all', label: `👑 全部 (${VOCAB.length.toLocaleString()})` },
+      { id: 'lv1', label: '🌱 Lv.1 基礎' },
+      { id: 'lv2', label: '📘 Lv.2 常用' },
+      { id: 'lv3', label: '💼 Lv.3 多益' },
+      { id: 'lv4', label: '🚀 Lv.4 進階' },
+      { id: 'lv5', label: '🔥 Lv.5 達人' },
+      { id: 'fav', label: '❤️ 我的最愛' },
       { id: 'mastered', label: '🏆 已熟悉' },
       ...THEMES.map(t => ({ id: t.id, label: `${t.icon} ${t.name.slice(0, 4)}` }))
     ];
 
     main.innerHTML = `
       <div class="search-bar">
-        <input type="text" class="search-input" id="bookSearch" placeholder="🔍 搜尋英文、中文或諧音梗..." value="${esc(bookQuery)}" />
+        <input type="text" class="search-input" id="bookSearch" placeholder="🔍 搜尋 10,000 離線單字（英文 / 中文 / 諧音）..." value="${esc(bookQuery)}" />
       </div>
       <div class="filter-pills">
-        ${pills.map(pl => `<button class="chip ${bookFilter === pl.id ? 'active' : ''}" data-filter="${pl.id}">${pl.label}</button>`).join('')}
+        ${pills.map(pl => `<button class="chip ${bookFilter === pl.id && !q ? 'active' : ''}" data-filter="${pl.id}">${pl.label}</button>`).join('')}
+      </div>
+      <div style="font-size:12px;font-weight:800;color:var(--ink-muted);margin:0 2px 8px;display:flex;justify-content:space-between;">
+        <span>${q ? `全庫搜尋「${esc(bookQuery)}」` : (pills.find(x => x.id === bookFilter) || pills[0]).label}</span>
+        <span>顯示 ${shown.length} / ${filtered.length.toLocaleString()} 字</span>
       </div>
       <div id="bookList">
-        ${filtered.length === 0
+        ${shown.length === 0
           ? `<div class="card" style="text-align:center;color:var(--ink-muted);font-weight:800;">找不到符合的單字，試試別的關鍵字或分類吧！</div>`
-          : filtered.map(w => {
-              const th = THEME_MAP[w.theme];
+          : shown.map(w => {
+              const th = THEME_MAP[w.theme] || THEMES[0];
               const m = p.mastered[w.id] || 0;
               const starStr = m >= 2 ? '🏆' : (m === 1 ? '🌱' : '');
+              const badge = w.vip ? '⭐' : `Lv.${w.tier}`;
               return `
                 <div class="word-row" data-wid="${w.id}">
                   <div class="wr-ico" style="background:${th.soft};">${w.emoji}</div>
                   <div class="wr-body">
                     <div class="wr-top">
                       <span class="wr-en">${w.word}</span>
+                      <span class="pos-tag" style="font-size:10px;padding:1px 6px;">${badge}</span>
                       <span class="wr-zh">${w.zh}</span>
-                      <span>${starStr}${p.favorites[w.id] ? '⭐' : ''}</span>
+                      <span>${starStr}${p.favorites[w.id] ? '❤️' : ''}</span>
                     </div>
-                    <div class="wr-pun">💡 諧音「${w.pun}」— ${w.story}</div>
+                    <div class="wr-pun">💡 諧音「${w.pun}」— ${getWordStory(w)}</div>
                   </div>
                   <button class="icon-btn speak-mini" data-word="${w.word}" aria-label="唸出單字">🔊</button>
                 </div>
               `;
             }).join('')
+        }
+        ${filtered.length > shown.length
+          ? `<button class="btn btn-soft" id="loadMoreWordsBtn" style="margin-top:8px;">⬇️ 載入更多單字（還有 ${(filtered.length - shown.length).toLocaleString()} 字）</button>`
+          : ''
         }
       </div>
     `;
@@ -771,6 +941,7 @@
     const searchEl = document.getElementById('bookSearch');
     searchEl.addEventListener('input', (e) => {
       bookQuery = e.target.value;
+      bookLimit = 50;
       renderWordbook();
       const el2 = document.getElementById('bookSearch');
       el2.focus();
@@ -780,7 +951,9 @@
     main.querySelectorAll('.chip').forEach(el => {
       el.addEventListener('click', () => {
         SFX.click();
+        bookQuery = '';
         bookFilter = el.dataset.filter;
+        bookLimit = 50;
         renderWordbook();
       });
     });
@@ -796,15 +969,28 @@
     main.querySelectorAll('.word-row').forEach(row => {
       row.addEventListener('click', () => {
         SFX.click();
-        const w = VOCAB.find(x => x.id === Number(row.dataset.wid));
+        const w = VOCAB_BY_ID.get(Number(row.dataset.wid));
         if (w) openWordDetailModal(w);
       });
     });
+
+    const moreBtn = document.getElementById('loadMoreWordsBtn');
+    if (moreBtn) {
+      moreBtn.addEventListener('click', () => {
+        SFX.click();
+        bookLimit += 60;
+        const scrollY = main.scrollTop;
+        renderWordbook();
+        main.scrollTop = scrollY;
+      });
+    }
   }
 
   function openWordDetailModal(w) {
     const p = activeProfile();
     const isFav = !!p.favorites[w.id];
+    const story = getWordStory(w);
+    const ex = getWordExample(w);
     speakWord(w.word);
     openModal(`
       <div style="text-align:center;">
@@ -812,6 +998,7 @@
         <div class="word-en" style="font-size:30px;">${w.word}</div>
         <div class="word-meta">
           <span class="pos-tag">${w.pos}</span>
+          <span class="pos-tag">${w.vip ? '⭐ 精選諧音' : `Lv.${w.tier}`}</span>
           <span>${w.phonetic}</span>
         </div>
         <div class="audio-row">
@@ -824,21 +1011,21 @@
             <span class="pun-label">💡 諧音記憶法</span>
             <span class="pun-highlight">${w.pun}</span>
           </div>
-          <p class="pun-story">${w.story}</p>
+          <p class="pun-story">${story}</p>
         </div>
         <div class="example-box" id="mdSpeakEx">
-          <p class="ex-en">🔊 ${w.example}</p>
-          <p class="ex-zh">${w.exampleZh}</p>
+          <p class="ex-en">🔊 ${ex.en}</p>
+          <p class="ex-zh">${ex.zh}</p>
         </div>
         <div style="display:flex;gap:10px;margin-top:14px;">
-          <button class="btn btn-soft" id="mdFavBtn" style="flex:1;">${isFav ? '⭐ 已收藏' : '☆ 收藏單字'}</button>
+          <button class="btn btn-soft" id="mdFavBtn" style="flex:1;">${isFav ? '❤️ 已收藏' : '♡ 收藏單字'}</button>
           <button class="btn btn-sun" id="mdCloseBtn" style="flex:1;">記住了！</button>
         </div>
       </div>
     `);
     document.getElementById('mdSpeakNorm').onclick = () => speakWord(w.word, false);
     document.getElementById('mdSpeakSlow').onclick = () => speakWord(w.word, true);
-    document.getElementById('mdSpeakEx').onclick = () => speakWord(w.example, false);
+    document.getElementById('mdSpeakEx').onclick = () => speakWord(ex.en, false);
     document.getElementById('mdFavBtn').onclick = () => {
       SFX.pop();
       p.favorites[w.id] = !p.favorites[w.id];
@@ -852,17 +1039,12 @@
   // ==================== 5. DAILY ADVENTURE (FLASHCARDS -> INTERACTIVE QUIZ) ====================
   function pickWordsForSession(count, themeId = null) {
     const p = activeProfile();
-    let pool = themeId ? VOCAB.filter(w => w.theme === themeId) : VOCAB.slice();
-    // Prefer unmastered words; in kid mode favor level 1 first
-    pool.sort((a, b) => {
-      const ma = p.mastered[a.id] || 0;
-      const mb = p.mastered[b.id] || 0;
-      if (ma !== mb) return ma - mb;
-      if (p.id === 'kid' && a.level !== b.level) return a.level - b.level;
-      return Math.random() - 0.5;
-    });
-    const slice = pool.slice(0, Math.min(count, pool.length));
-    return shuffle(slice);
+    let pool = getWordPool(null, themeId);
+    if (pool.length < count) pool = themeId ? VOCAB.filter(w => w.theme === themeId) : VOCAB;
+    // Fast sample unmastered words first without sorting all 10,000
+    const unmastered = pool.filter(w => (p.mastered[w.id] || 0) < 2);
+    const source = unmastered.length >= count ? unmastered : pool;
+    return sampleRandom(source, count);
   }
 
   function startDailyQuest(themeId = null) {
@@ -887,6 +1069,8 @@
     const w = s.words[s.idx];
     const pct = Math.round(((s.idx + 1) / s.words.length) * 100);
     const isFav = !!p.favorites[w.id];
+    const story = getWordStory(w);
+    const ex = getWordExample(w);
 
     speakWord(w.word);
 
@@ -899,8 +1083,8 @@
 
       <div class="flashcard-wrap">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-          <span class="pos-tag">${THEME_MAP[w.theme].icon} ${THEME_MAP[w.theme].name}</span>
-          <button class="icon-btn" id="fcFavBtn" style="width:36px;height:36px;font-size:17px;">${isFav ? '⭐' : '☆'}</button>
+          <span class="pos-tag">${THEME_MAP[w.theme].icon} ${THEME_MAP[w.theme].name} · ${w.vip ? '⭐精選' : `Lv.${w.tier}`}</span>
+          <button class="icon-btn" id="fcFavBtn" style="width:36px;height:36px;font-size:17px;">${isFav ? '❤️' : '♡'}</button>
         </div>
 
         ${renderSceneBadge(w)}
@@ -925,7 +1109,7 @@
                 <span class="pun-label">💡 柴柴諧音記憶法</span>
                 <span class="pun-highlight">${w.pun}</span>
               </div>
-              <p class="pun-story">${w.story}</p>
+              <p class="pun-story">${story}</p>
             </div>
           `
           : `
@@ -936,8 +1120,8 @@
         }
 
         <div class="example-box" id="fcSpeakEx">
-          <p class="ex-en">🔊 ${w.example}</p>
-          <p class="ex-zh">${w.exampleZh}</p>
+          <p class="ex-en">🔊 ${ex.en}</p>
+          <p class="ex-zh">${ex.zh}</p>
         </div>
       </div>
 
@@ -952,7 +1136,7 @@
     document.getElementById('exitSessionBtn').onclick = () => { SFX.click(); setTab(currentTab); };
     document.getElementById('fcSpeakNorm').onclick = () => speakWord(w.word, false);
     document.getElementById('fcSpeakSlow').onclick = () => speakWord(w.word, true);
-    document.getElementById('fcSpeakEx').onclick = () => speakWord(w.example, false);
+    document.getElementById('fcSpeakEx').onclick = () => speakWord(ex.en, false);
     document.getElementById('fcFavBtn').onclick = () => {
       SFX.pop();
       p.favorites[w.id] = !p.favorites[w.id];
@@ -1013,7 +1197,8 @@
   function prepareQuizQuestion() {
     const s = activeSession;
     const target = s.words[s.idx];
-    const distractors = shuffle(VOCAB.filter(w => w.id !== target.id)).slice(0, 3);
+    const distPool = getWordPool();
+    const distractors = sampleRandom(distPool.length >= 10 ? distPool : VOCAB, 3, target.id);
     s.options = shuffle([target, ...distractors]);
     s.answered = false;
     s.showPunHint = false;
@@ -1027,6 +1212,7 @@
     const s = activeSession;
     const w = s.words[s.idx];
     const pct = Math.round(((s.idx) / s.words.length) * 100);
+    const story = getWordStory(w);
 
     if (!s.answered && s.mode === 'en2zh') {
       speakWord(w.word);
@@ -1063,7 +1249,7 @@
                 <span class="pun-label">💡 諧音梗線索</span>
                 <span class="pun-highlight">${w.pun}</span>
               </div>
-              <p class="pun-story">${w.story}</p>
+              <p class="pun-story">${story}</p>
             </div>
           `
         }
@@ -1090,7 +1276,7 @@
           ? `
             <div class="feedback-banner ${s.lastCorrect ? 'ok' : 'err'}">
               ${s.lastCorrect ? '🎉 答對了！+2 ⭐' : `💪 差一點！正確答案是 <b>${w.word} (${w.zh})</b>`}
-              <div style="margin-top:4px;">💡 諧音「<b>${w.pun}</b>」：${w.story}</div>
+              <div style="margin-top:4px;">💡 諧音「<b>${w.pun}</b>」：${story}</div>
             </div>
             <button class="btn btn-sun" id="qNextBtn" style="margin-top:12px;">
               ${s.idx === s.words.length - 1 ? '🏆 查看闖關成績' : '下一題 →'}
@@ -1176,7 +1362,8 @@
   function startBubbleGame(themeId = null) {
     stopBackgroundTimers();
     const p = activeProfile();
-    const pool = themeId ? VOCAB.filter(w => w.theme === themeId) : VOCAB.slice();
+    let pool = getWordPool(null, themeId);
+    if (pool.length < 10) pool = themeId ? VOCAB.filter(w => w.theme === themeId) : VOCAB;
     activeSession = {
       type: 'bubble',
       pool,
@@ -1319,7 +1506,7 @@
     if (!arena) return;
     arena.innerHTML = '';
 
-    const chosen = shuffle(s.pool).slice(0, 6);
+    const chosen = sampleRandom(s.pool, 6);
     const target = chosen[0];
     s.target = target;
     s.promptMode = Math.random() < 0.55 ? 'en' : 'zh';
@@ -1404,12 +1591,17 @@
   // ==================== 8. LETTER TRAIN SPELLING GAME ====================
   function startSpellGame(themeId = null) {
     const p = activeProfile();
-    let pool = themeId ? VOCAB.filter(w => w.theme === themeId) : VOCAB.slice();
+    let pool = getWordPool(null, themeId);
+    if (pool.length < 10) pool = themeId ? VOCAB.filter(w => w.theme === themeId) : VOCAB;
     // For kid mode, pick slightly shorter friendly words first
     if (p.id === 'kid') {
-      pool = pool.filter(w => w.word.length <= 9);
+      const shortPool = pool.filter(w => w.word.length <= 8);
+      if (shortPool.length >= 6) pool = shortPool;
+    } else {
+      const midPool = pool.filter(w => w.word.length <= 12);
+      if (midPool.length >= 6) pool = midPool;
     }
-    const words = shuffle(pool).slice(0, 6);
+    const words = sampleRandom(pool, 6);
     activeSession = {
       type: 'spell',
       words,
@@ -1450,6 +1642,7 @@
     const w = s.words[s.idx];
     const targetLetters = w.word.toLowerCase().split('');
     const pct = Math.round((s.idx / s.words.length) * 100);
+    const story = getWordStory(w);
 
     main.innerHTML = `
       <div class="stage-bar">
@@ -1467,7 +1660,7 @@
         </div>
 
         ${s.showPun
-          ? `<div class="pun-box" style="margin-bottom:10px;"><div class="pun-header"><span class="pun-label">💡 諧音提示</span><span class="pun-highlight">${w.pun}</span></div><p class="pun-story">${w.story}</p></div>`
+          ? `<div class="pun-box" style="margin-bottom:10px;"><div class="pun-header"><span class="pun-label">💡 諧音提示</span><span class="pun-highlight">${w.pun}</span></div><p class="pun-story">${story}</p></div>`
           : `<button class="btn btn-soft btn-sm" id="spPunBtn" style="margin-bottom:8px;">💡 看諧音提示</button>`
         }
 
@@ -1595,18 +1788,26 @@
   let pkState = null;
 
   function openPKSetupModal() {
+    const curTier = activeProfile().vocabTier || 'lv1';
     openModal(`
       <div style="text-align:center;">
         <div style="font-size:44px;margin-bottom:4px;">⚔️👨‍👧</div>
         <h2 style="margin:0 0 4px;font-size:21px;font-weight:900;">親子雙人同樂 PK 賽</h2>
         <p style="margin:0 0 14px;font-size:13px;font-weight:700;color:var(--ink-muted);">
-          把手機平放桌上，上方 (${esc(state.profiles.kid.name)}) 與下方 (${esc(state.profiles.adult.name)}) 面對面搶答！
+          把手機或 iPad 平放桌上，上方 (${esc(state.profiles.kid.name)}) 與下方 (${esc(state.profiles.adult.name)}) 面對面搶答！
         </p>
 
+        <div style="text-align:left;margin-bottom:10px;">
+          <label style="font-size:12px;font-weight:900;color:var(--ink-muted);">單字難度等級</label>
+          <select id="pkTierSel" class="search-input" style="width:100%;margin-top:4px;">
+            ${TIERS.map(t => `<option value="${t.id}" ${t.id === curTier ? 'selected' : ''}>${t.full}</option>`).join('')}
+          </select>
+        </div>
+
         <div style="text-align:left;margin-bottom:12px;">
-          <label style="font-size:12px;font-weight:900;color:var(--ink-muted);">選擇出題範圍</label>
-          <select id="pkThemeSel" class="search-input" style="width:100%;margin-top:5px;">
-            <option value="all">🌈 全部 120 個多益單字</option>
+          <label style="font-size:12px;font-weight:900;color:var(--ink-muted);">主題分類</label>
+          <select id="pkThemeSel" class="search-input" style="width:100%;margin-top:4px;">
+            <option value="all">🌈 全部 8 大主題混合出題</option>
             ${THEMES.map(t => `<option value="${t.id}">${t.icon} ${t.name}</option>`).join('')}
           </select>
         </div>
@@ -1626,18 +1827,22 @@
     `);
 
     document.getElementById('pkGoBtn').onclick = () => {
+      const tierKey = document.getElementById('pkTierSel').value;
       const themeId = document.getElementById('pkThemeSel').value;
       const showPun = document.getElementById('pkPunChk').checked;
       const targetScore = Number(document.getElementById('pkTargetSel').value);
       closeModal();
-      startPKGame({ themeId: themeId === 'all' ? null : themeId, showPun, targetScore });
+      startPKGame({ tierKey, themeId: themeId === 'all' ? null : themeId, showPun, targetScore });
     };
   }
 
   function startPKGame(cfg) {
-    const pool = cfg.themeId ? VOCAB.filter(w => w.theme === cfg.themeId) : VOCAB.slice();
+    let pool = getWordPool(cfg.tierKey || 'lv1', cfg.themeId || null);
+    if (pool.length < 10) pool = cfg.themeId ? VOCAB.filter(w => w.theme === cfg.themeId) : VOCAB;
     pkState = {
       pool,
+      tierKey: cfg.tierKey || 'lv1',
+      themeId: cfg.themeId || null,
       showPun: cfg.showPun,
       targetScore: cfg.targetScore || 7,
       p1Score: 0, // bottom (adult)
@@ -1659,9 +1864,8 @@
     pkState.locked = false;
     pkState.p1Cool = false;
     pkState.p2Cool = false;
-    const shuffled = shuffle(pkState.pool);
-    pkState.word = shuffled[0];
-    const others = shuffle(VOCAB.filter(w => w.id !== pkState.word.id)).slice(0, 3);
+    pkState.word = sampleRandom(pkState.pool, 1)[0];
+    const others = sampleRandom(pkState.pool.length >= 10 ? pkState.pool : VOCAB, 3, pkState.word.id);
     pkState.options = shuffle([pkState.word, ...others]);
     speakWord(pkState.word.word);
     renderPKOverlay();
