@@ -120,6 +120,30 @@
     }
   };
 
+  // Unlock Web Audio on first iOS Safari user gesture
+  ['touchstart', 'pointerdown', 'click'].forEach(evt => {
+    window.addEventListener(evt, () => {
+      try { getAudioCtx(); } catch (_) {}
+    }, { once: true, passive: true });
+  });
+
+  let cachedEnVoice = null;
+  function pickEnglishVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return cachedEnVoice;
+    cachedEnVoice =
+      voices.find(v => /en[-_]US/i.test(v.lang) && /Samantha|Alex|Ava|Allison|Google US/i.test(v.name)) ||
+      voices.find(v => /en[-_]US/i.test(v.lang)) ||
+      voices.find(v => /^en/i.test(v.lang)) ||
+      null;
+    return cachedEnVoice;
+  }
+  if ('speechSynthesis' in window) {
+    pickEnglishVoice();
+    window.speechSynthesis.onvoiceschanged = pickEnglishVoice;
+  }
+
   function speakWord(text, slow = false) {
     if (!text) return;
     const p = activeProfile();
@@ -134,9 +158,18 @@
         const u = new SpeechSynthesisUtterance(text);
         u.lang = 'en-US';
         u.rate = rate;
+        const v = pickEnglishVoice();
+        if (v) u.voice = v;
         window.speechSynthesis.speak(u);
       }
     } catch (_) {}
+  }
+
+  // Register offline Service Worker on HTTPS/localhost (for iOS/iPadOS PWA)
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
   }
 
   // ==================== Confetti Engine ====================

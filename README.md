@@ -11,6 +11,14 @@
   curl -L -o ToeicPunQuest-v1.0.1.apk https://github.com/EasonHsu1229/toeic-pun-quest/raw/main/releases/ToeicPunQuest-v1.0.1.apk && adb install -r ToeicPunQuest-v1.0.1.apk
   ```
 
+## 🍎 安裝到 iPhone 與 iPad（全螢幕離線 App，免電腦、永不過期）
+👉 **[用 Safari 開啟 iOS / iPadOS 版](https://easonhsu1229.github.io/toeic-pun-quest/)**
+
+1. 在 iPhone 或 iPad 上使用 **Safari** 開啟上方網址。
+2. 點擊底部（iPad 為右上角）的 **分享按鈕（方框＋向上箭頭）**。
+3. 往下滑選擇 **「加入主畫面」** → 點「**新增**」。
+4. 桌布就會出現柴柴 App 圖示，點開即為全螢幕 App，並自動快取成 **100% 離線可玩**！
+
 ## ✨ 主要特色
 - **👨‍👧 親子雙人檔案**：內建「🐣 小冒險家（每日 5 字、慢速發音、自動顯示諧音）」與「🦁 大冒險家（每日 10 字、標準語速）」，各自累積連勝打卡與星星。
 - **💡 120 個多益核心字 + 獨家諧音記憶法**：例如 `schedule`（是給豬的）、`deadline`（爹的賴）、`budget`（巴結他）、`itinerary`（愛踢哪裡）、`voucher`（哇好賺）。
