@@ -3,11 +3,12 @@
 專為 **親子每日共學** 設計的離線 Android 多益英文單字互動遊戲！收錄 **120 個多益高頻必考字**，搭配 **8 大冒險主題島**、**趣味台灣味諧音梗**、**插畫場景圖示** 與 **親子雙人同樂 PK 賽**。
 
 ## 📲 直接安裝 APK（OPPO / Android 手機）
-前往本專案的 **[Releases 頁面](../../releases/latest)** 下載 `ToeicPunQuest-v1.0.0.apk`：
-- **手機直接安裝**：在手機瀏覽器點開下載的 APK，允許「安裝未知來源應用程式」即可完成。
-- **透過電腦 USB (ADB) 安裝**：
+👉 **[點此一鍵下載 ToeicPunQuest-v1.0.0.apk](https://github.com/EasonHsu1229/toeic-pun-quest/raw/main/releases/ToeicPunQuest-v1.0.0.apk)**（306 KB，100% 離線）
+
+- **手機直接安裝**：在 OPPO 手機瀏覽器點開上方下載連結，允許「安裝未知來源應用程式」即可完成。
+- **透過電腦 USB (ADB) 一行安裝**：
   ```bash
-  adb install -r ToeicPunQuest-v1.0.0.apk
+  curl -L -o ToeicPunQuest-v1.0.0.apk https://github.com/EasonHsu1229/toeic-pun-quest/raw/main/releases/ToeicPunQuest-v1.0.0.apk && adb install -r ToeicPunQuest-v1.0.0.apk
   ```
 
 ## ✨ 主要特色
